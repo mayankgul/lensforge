@@ -33,7 +33,8 @@ FetchContent_MakeAvailable(Catch2)
 # Unit tests
 # ==================================================
 
-add_executable(lensforge_unit_tests expected_test.cpp core/video_types_test.cpp)
+add_executable(lensforge_unit_tests expected_test.cpp core/video_types_test.cpp
+                                    core/camera_capabilities_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
 

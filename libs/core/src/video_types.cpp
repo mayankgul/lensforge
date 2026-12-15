@@ -1,6 +1,7 @@
 #include "lensforge/core/video_types.hpp"
 #include "lensforge/core/result.hpp"
 
+#include <cstdint>
 #include <expected>
 
 namespace lensforge::core {
