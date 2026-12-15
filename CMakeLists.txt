@@ -35,7 +35,7 @@ target_compile_features(lensforge PRIVATE cxx_std_23)
 target_link_libraries(lensforge PRIVATE lensforge::warnings)
 
 set_target_properties(lensforge PROPERTIES CXX_EXTENSIONS OFF)
-
+#
 # ==================================================
 # Testing
 # ==================================================
@@ -43,13 +43,5 @@ set_target_properties(lensforge PROPERTIES CXX_EXTENSIONS OFF)
 include(CTest)
 
 if(BUILD_TESTING)
-  add_executable(lensforge_toolchain_test tests/toolchain_smoke.cpp)
-
-  target_compile_features(lensforge_toolchain_test PRIVATE cxx_std_23)
-
-  target_link_libraries(lensforge_toolchain_test PRIVATE lensforge::warnings)
-
-  set_target_properties(lensforge_toolchain_test PROPERTIES CXX_EXTENSIONS OFF)
-
-  add_test(NAME toolchain_smoke COMMAND lensforge_toolchain_test)
+  add_subdirectory(tests)
 endif()

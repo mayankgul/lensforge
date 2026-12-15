@@ -1,0 +1,50 @@
+# ==================================================
+# Toolchain smoke test
+# ==================================================
+
+add_executable(lensforge_toolchain_test toolchain_smoke.cpp)
+
+target_compile_features(lensforge_toolchain_test PRIVATE cxx_std_23)
+
+target_link_libraries(lensforge_toolchain_test PRIVATE lensforge::warnings)
+
+set_target_properties(lensforge_toolchain_test PROPERTIES CXX_EXTENSIONS OFF)
+
+add_test(NAME toolchain_smoke COMMAND lensforge_toolchain_test)
+
+# ==================================================
+# Catch2 dependency
+# ==================================================
+
+include(FetchContent)
+
+# Avoid non-standard __COUNTER__ macro in Catch2.
+set(CATCH_CONFIG_NO_COUNTER ON)
+
+FetchContent_Declare(
+  Catch2
+  GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+  GIT_TAG v3.15.2
+  GIT_SHALLOW TRUE)
+
+FetchContent_MakeAvailable(Catch2)
+
+# ==================================================
+# Unit tests
+# ==================================================
+
+add_executable(lensforge_unit_tests expected_test.cpp)
+
+target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
+
+target_link_libraries(lensforge_unit_tests PRIVATE Catch2::Catch2WithMain
+                                                   lensforge::warnings)
+
+set_target_properties(lensforge_unit_tests PROPERTIES CXX_EXTENSIONS OFF)
+
+# Register Catch2 test cases with CTest
+list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
+
+include(Catch)
+
+catch_discover_tests(lensforge_unit_tests)

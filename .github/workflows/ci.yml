@@ -1,0 +1,66 @@
+name: LensForge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.os }} - ${{ matrix.compiler }}
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - os: ubuntu24.04
+            compiler: gcc-16
+          - os: ubuntu24.04-arm
+            compiler: gcc-16
+          - os: macos-15
+            compiler: clang
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Linux Dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            g++-16 \
+            cmake \
+            ninja-build
+
+          echo "CXX=g++-16" >> "$GITHUB_ENV"
+      - name: Install macOS Dependencies
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm cmake ninja
+
+          echo "CXX=$(brew --prefix llvm)/bin/clang++" \
+            >> "$GITHUB_ENV"
+      - name: Verify Toolchain
+        run: |
+          uname -m
+          "$CXX" --version
+          cmake --version
+          ninja --version
+      - name: Configure
+        run: cmake --preset debug
+      - name: Build
+        run: cmake --build --preset debug --parallel 2
+
+      - name: Test
+        run: ctest --preset debug --no-tests=error
