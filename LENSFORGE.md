@@ -122,6 +122,24 @@ flowchart TD
 - Use the available Ubuntu machine for Linux integration and LAN discovery. Add UTM or Docker only when useful; QEMU is optional for CPU/OS emulation, not camera hardware simulation.
 - Use Vivid and VIMC where available to test V4L2 and libcamera integration. Simulation and ARM CI cannot validate real sensors, ISPs, hardware encoders or board performance.
 
+Here is the flow that we will follow for testing:
+
+```mermaid
+flowchart TD
+    DEV[macOS Development] --> GIT[Git Commit / Push]
+    GIT --> CI[GitHub Actions]
+    CI --> MAC[macOS ARM64 - Clang]
+    CI --> LINUX[Linux x86-64 - GCC]
+    CI --> ARM[Linux ARM64 - GCC]
+    MAC --> TEST[CTest / Catch2]
+    LINUX --> TEST
+    ARM --> TEST
+    TEST --> RESULT{All tests pass?}
+    RESULT -->|Yes| PASS[Build validated]
+    RESULT -->|No| FIX[Investigate failure]
+    FIX --> DEV
+```
+
 ### Target platform status
 
 | Platform                         | Initial status                                |
