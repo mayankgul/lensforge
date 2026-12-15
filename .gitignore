@@ -1,0 +1,28 @@
+# Build artifacts
+/build/
+/cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+
+# Compiled binaries
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+
+# macOS
+.DS_Store
+
+# IDEs
+.idea/
+.vscode/
+.cache/
+
+# Runtime artifacts
+*.log
+*.sock
+*.pid
+
+# Local environment
+.env
