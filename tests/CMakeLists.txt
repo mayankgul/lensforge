@@ -36,13 +36,14 @@ FetchContent_MakeAvailable(Catch2)
 add_executable(
   lensforge_unit_tests
   expected_test.cpp core/video_types_test.cpp core/camera_capabilities_test.cpp
-  media/media_pipeline_test.cpp)
+  media/media_pipeline_test.cpp backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
 
 target_link_libraries(
-  lensforge_unit_tests PRIVATE Catch2::Catch2WithMain lensforge::core
-                               lensforge::media lensforge::warnings)
+  lensforge_unit_tests
+  PRIVATE Catch2::Catch2WithMain lensforge::core lensforge::media
+          lensforge::mock_backend lensforge::warnings)
 
 set_target_properties(lensforge_unit_tests PROPERTIES CXX_EXTENSIONS OFF)
 

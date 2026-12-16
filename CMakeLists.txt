@@ -14,6 +14,12 @@ add_subdirectory(libs/core)
 add_subdirectory(libs/media)
 
 # ==================================================
+# Backends
+# ==================================================
+
+add_subdirectory(backends/mock)
+
+# ==================================================
 # Compiler warnings
 # ==================================================
 
@@ -39,7 +45,8 @@ add_executable(lensforge src/main.cpp)
 
 target_compile_features(lensforge PRIVATE cxx_std_23)
 
-target_link_libraries(lensforge PRIVATE lensforge::warnings)
+target_link_libraries(lensforge PRIVATE lensforge::mock_backend
+                                        lensforge::warnings)
 
 set_target_properties(lensforge PROPERTIES CXX_EXTENSIONS OFF)
 #
