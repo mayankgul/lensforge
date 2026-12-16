@@ -11,6 +11,7 @@ project(
 # ==================================================
 
 add_subdirectory(libs/core)
+add_subdirectory(libs/media)
 
 # ==================================================
 # Compiler warnings
