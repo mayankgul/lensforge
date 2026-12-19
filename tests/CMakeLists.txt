@@ -71,4 +71,28 @@ if(LENSFORGE_ENABLE_GSTREAMER)
   add_test(NAME gstreamer_smoke COMMAND lensforge_gstreamer_smoke)
 
   set_tests_properties(gstreamer_smoke PROPERTIES TIMEOUT 20 LABELS integration)
+
+  # GStreamer backend integration tests
+
+  add_executable(lensforge_gstreamer_tests
+                 integration/gstreamer_media_pipeline_test.cpp)
+
+  target_compile_features(lensforge_gstreamer_tests PRIVATE cxx_std_23)
+
+  target_link_libraries(
+    lensforge_gstreamer_tests
+    PRIVATE Catch2::Catch2WithMain lensforge::gstreamer_backend
+            lensforge::warnings)
+
+  set_target_properties(lensforge_gstreamer_tests PROPERTIES CXX_EXTENSIONS OFF)
+
+  catch_discover_tests(
+    lensforge_gstreamer_tests
+    TEST_PREFIX
+    "gstreamer_backend: "
+    PROPERTIES
+    TIMEOUT
+    30
+    LABELS
+    integration)
 endif()
