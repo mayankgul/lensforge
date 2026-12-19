@@ -4,6 +4,7 @@
 #include "lensforge/core/result.hpp"
 #include "lensforge/core/video_types.hpp"
 #include "pipeline_status.hpp"
+
 namespace lensforge::media {
 
 class IMediaPipeline {

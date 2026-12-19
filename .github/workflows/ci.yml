@@ -41,13 +41,21 @@ jobs:
           sudo apt-get install -y \
             g++-16 \
             cmake \
-            ninja-build
+            ninja-build \
+            pkg-config \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-tools \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly
 
           echo "CXX=g++-16" >> "$GITHUB_ENV"
       - name: Install macOS Dependencies
         if: runner.os == 'macOS'
         run: |
-          brew install llvm cmake ninja
+          brew install llvm cmake ninja pkgconf gstreamer
 
           echo "CXX=$(brew --prefix llvm)/bin/clang++" \
             >> "$GITHUB_ENV"
@@ -58,7 +66,7 @@ jobs:
           cmake --version
           ninja --version
       - name: Configure
-        run: cmake --preset debug
+        run: cmake --preset debug -DLENSFORGE_ENABLE_GSTREAMER=ON
       - name: Build
         run: cmake --build --preset debug --parallel 2
 

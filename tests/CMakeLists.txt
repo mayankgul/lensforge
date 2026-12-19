@@ -53,3 +53,22 @@ list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
 include(Catch)
 
 catch_discover_tests(lensforge_unit_tests)
+
+# ==================================================
+# GStreamer integration test
+# ==================================================
+
+if(LENSFORGE_ENABLE_GSTREAMER)
+  add_executable(lensforge_gstreamer_smoke integration/gstreamer_smoke.cpp)
+
+  target_compile_features(lensforge_gstreamer_smoke PRIVATE cxx_std_23)
+
+  target_link_libraries(lensforge_gstreamer_smoke PRIVATE PkgConfig::GSTREAMER
+                                                          lensforge::warnings)
+
+  set_target_properties(lensforge_gstreamer_smoke PROPERTIES CXX_EXTENSIONS OFF)
+
+  add_test(NAME gstreamer_smoke COMMAND lensforge_gstreamer_smoke)
+
+  set_tests_properties(gstreamer_smoke PROPERTIES TIMEOUT 20 LABELS integration)
+endif()

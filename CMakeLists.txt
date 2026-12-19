@@ -6,6 +6,8 @@ project(
   DESCRIPTION "An extensible IP camera framework"
   LANGUAGES CXX)
 
+option(LENSFORGE_ENABLE_GSTREAMER "Enable the GStreamer backend" OFF)
+
 # ==================================================
 # Libraries
 # ==================================================
@@ -18,6 +20,10 @@ add_subdirectory(libs/media)
 # ==================================================
 
 add_subdirectory(backends/mock)
+
+if(LENSFORGE_ENABLE_GSTREAMER)
+  add_subdirectory(backends/gstreamer)
+endif()
 
 # ==================================================
 # Compiler warnings
