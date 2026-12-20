@@ -31,17 +31,28 @@ TEST_CASE("Encoded video access unit owns its payload", "[media][encoded]") {
   lensforge::media::EncodedVideoAccessUnit unit{
       .codec = lensforge::core::VideoCodec::H264,
       .payload = {std::byte{0x00}, std::byte{0x00}, std::byte{0x00},
-                  std::byte{0x00}, std::byte{0x00}},
+                  std::byte{0x01}, std::byte{0x65}},
       .is_keyframe = true};
 
-  const auto unit_copy = unit;
+  REQUIRE(unit.payload.size() == 5);
+
+  // verify the original payload before copying
+  REQUIRE(unit.payload.back() == std::byte{0x65});
+
+  auto unit_copy = unit;
+
+  // verify that both objects own separate storage
+  CHECK(unit.payload.data() != unit_copy.payload.data());
+
+  // modify the original payload
   unit.payload.back() = std::byte{0x41};
 
-  REQUIRE(unit_copy.payload.size() == 5);
-
+  // the copied payload must remain unchanged
   CHECK(unit_copy.payload.back() == std::byte{0x65});
+
   CHECK(unit.payload.back() == std::byte{0x41});
 
+  CHECK(unit_copy.codec == lensforge::core::VideoCodec::H264);
   CHECK(unit_copy.is_keyframe);
   CHECK_FALSE(unit_copy.discontinuity);
 }
