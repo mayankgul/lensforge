@@ -7,6 +7,7 @@ project(
   LANGUAGES CXX)
 
 option(LENSFORGE_ENABLE_GSTREAMER "Enable the GStreamer backend" OFF)
+option(LENSFORGE_ENABLE_RTSP "Enable the RTSP streaming service" OFF)
 
 # ==================================================
 # Libraries
@@ -23,6 +24,18 @@ add_subdirectory(backends/mock)
 
 if(LENSFORGE_ENABLE_GSTREAMER)
   add_subdirectory(backends/gstreamer)
+endif()
+
+# ==================================================
+# Services
+# ==================================================
+
+if(LENSFORGE_ENABLE_RTSP)
+  if(NOT LENSFORGE_ENABLE_GSTREAMER)
+    message(FATAL_ERROR "RTSP currently requires the GStreamer backend")
+  endif()
+
+  add_subdirectory(services/rtsp)
 endif()
 
 # ==================================================
