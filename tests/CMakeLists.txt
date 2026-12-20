@@ -21,6 +21,10 @@ include(FetchContent)
 # Avoid non-standard __COUNTER__ macro in Catch2.
 set(CATCH_CONFIG_NO_COUNTER ON)
 
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 FetchContent_Declare(
   Catch2
   GIT_REPOSITORY https://github.com/catchorg/Catch2.git
@@ -35,15 +39,19 @@ FetchContent_MakeAvailable(Catch2)
 
 add_executable(
   lensforge_unit_tests
-  expected_test.cpp core/video_types_test.cpp core/camera_capabilities_test.cpp
-  media/media_pipeline_test.cpp backends/mock_media_pipeline_test.cpp)
+  expected_test.cpp
+  core/video_types_test.cpp
+  core/camera_capabilities_test.cpp
+  media/media_pipeline_test.cpp
+  media/encoded_video_test.cpp
+  media/media_distributor_test.cpp
+  backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
 
 target_link_libraries(
-  lensforge_unit_tests
-  PRIVATE Catch2::Catch2WithMain lensforge::core lensforge::media
-          lensforge::mock_backend lensforge::warnings)
+  lensforge_unit_tests PRIVATE Catch2::Catch2WithMain lensforge::mock_backend
+                               lensforge::warnings)
 
 set_target_properties(lensforge_unit_tests PROPERTIES CXX_EXTENSIONS OFF)
 

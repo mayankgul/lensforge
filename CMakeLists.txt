@@ -6,6 +6,8 @@ project(
   DESCRIPTION "An extensible IP camera framework"
   LANGUAGES CXX)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 option(LENSFORGE_ENABLE_GSTREAMER "Enable the GStreamer backend" OFF)
 option(LENSFORGE_ENABLE_RTSP "Enable the RTSP streaming service" OFF)
 
