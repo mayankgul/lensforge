@@ -63,12 +63,22 @@ target_compile_options(
 # Main application
 # ==================================================
 
-add_executable(lensforge src/main.cpp)
+if(LENSFORGE_ENABLE_RTSP)
+  add_executable(lensforge src/rtsp_main.cpp)
+else()
+  add_executable(lensforge src/main.cpp)
+endif()
 
 target_compile_features(lensforge PRIVATE cxx_std_23)
 
 target_link_libraries(lensforge PRIVATE lensforge::mock_backend
                                         lensforge::warnings)
+
+if(LENSFORGE_ENABLE_RTSP)
+  target_link_libraries(
+    lensforge PRIVATE lensforge::rtsp lensforge::camera
+                      lensforge::gstreamer_backend PkgConfig::GSTREAMER)
+endif()
 
 set_target_properties(lensforge PROPERTIES CXX_EXTENSIONS OFF)
 #
