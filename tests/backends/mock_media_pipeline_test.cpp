@@ -97,7 +97,7 @@ TEST_CASE("Mock pipeline supports a complete lifecycle", "[backend][mock]") {
   CHECK(pipeline.status().state == lensforge::media::PipelineState::Ready);
 }
 
-TEST_CASE("Rejected configuration preservers existing pipeline state",
+TEST_CASE("Rejected configuration preserves existing pipeline state",
           "[backend][mock]") {
   lensforge::backends::mock::MockMediaPipeline pipeline;
 

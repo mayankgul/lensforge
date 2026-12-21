@@ -45,13 +45,14 @@ add_executable(
   media/media_pipeline_test.cpp
   media/encoded_video_test.cpp
   media/media_distributor_test.cpp
+  camera/camera_controller_test.cpp
   backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
 
 target_link_libraries(
   lensforge_unit_tests PRIVATE Catch2::Catch2WithMain lensforge::mock_backend
-                               lensforge::warnings)
+                               lensforge::camera lensforge::warnings)
 
 set_target_properties(lensforge_unit_tests PROPERTIES CXX_EXTENSIONS OFF)
 
@@ -90,7 +91,7 @@ if(LENSFORGE_ENABLE_GSTREAMER)
   target_link_libraries(
     lensforge_gstreamer_tests
     PRIVATE Catch2::Catch2WithMain lensforge::gstreamer_backend
-            lensforge::warnings)
+            lensforge::camera lensforge::warnings)
 
   set_target_properties(lensforge_gstreamer_tests PROPERTIES CXX_EXTENSIONS OFF)
 

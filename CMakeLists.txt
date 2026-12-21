@@ -17,6 +17,7 @@ option(LENSFORGE_ENABLE_RTSP "Enable the RTSP streaming service" OFF)
 
 add_subdirectory(libs/core)
 add_subdirectory(libs/media)
+add_subdirectory(libs/camera)
 
 # ==================================================
 # Backends

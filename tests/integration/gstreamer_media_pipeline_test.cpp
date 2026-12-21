@@ -1,4 +1,5 @@
 #include "lensforge/backends/gstreamer/gstreamer_media_pipeline.hpp"
+#include "lensforge/camera/camera_controller.hpp"
 #include "lensforge/core/camera_capabilities.hpp"
 #include "lensforge/core/result.hpp"
 #include "lensforge/core/video_types.hpp"
@@ -6,7 +7,9 @@
 #include "lensforge/media/pipeline_status.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+
 #include <chrono>
+#include <memory>
 
 namespace {
 
@@ -166,4 +169,69 @@ TEST_CASE("GStreamer pipeline can restart after stopping",
     require_success(pipeline.stop());
     CHECK(pipeline.status().state == lensforge::media::PipelineState::Ready);
   }
+}
+
+TEST_CASE("Camera controller distributes real GStreamer video",
+          "[integraion][gstreamer][controller]") {
+  lensforge::camera::CameraController controller{std::make_unique<
+      lensforge::backends::gstreamer::GStreamerMediaPipeline>()};
+
+  // start before creating any subscriptions
+  require_success(controller.start(make_valid_config()));
+  CHECK(controller.status().state ==
+        lensforge::camera::ControllerState::Running);
+
+  const auto first = controller.subscribe();
+  const auto second = controller.subscribe();
+
+  require_success(first);
+  require_success(second);
+
+  const auto first_delivery = (*first)->read(std::chrono::seconds{3});
+
+  require_success(first_delivery);
+  REQUIRE(first_delivery.has_value());
+
+  const auto &first_unit = first_delivery->value().unit;
+
+  CHECK(first_unit->codec == lensforge::core::VideoCodec::H264);
+  CHECK(first_unit->is_keyframe);
+  CHECK_FALSE(first_unit->payload.empty());
+
+  CHECK(has_annex_b_start_code(*first_unit));
+
+  REQUIRE(first_unit->pts.has_value());
+
+  const auto second_delivery = (*second)->read(std::chrono::seconds{3});
+
+  require_success(second_delivery);
+
+  REQUIRE(second_delivery->has_value());
+
+  const auto &second_unit = second_delivery->value().unit;
+
+  CHECK(second_unit->is_keyframe);
+  CHECK(has_annex_b_start_code(*second_unit));
+
+  // disconnect one consumer
+  (*first)->close();
+
+  // remaining consumer must continue receiving video
+  const auto next = (*second)->read(std::chrono::seconds{3});
+
+  require_success(next);
+
+  REQUIRE(next->has_value());
+
+  CHECK_FALSE(next->value().unit->payload.empty());
+
+  CHECK(controller.status().state ==
+        lensforge::camera::ControllerState::Running);
+
+  require_success(controller.stop());
+
+  CHECK(controller.status().state ==
+        lensforge::camera::ControllerState::Stopped);
+
+  CHECK_FALSE((*second)->read(std::chrono::milliseconds{0}).has_value());
 }
