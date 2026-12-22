@@ -3,6 +3,7 @@
 #include "lensforge/camera/camera_controller.hpp"
 #include "lensforge/core/result.hpp"
 
+#include <cstdint>
 #include <memory>
 
 namespace lensforge::services::rtsp {
@@ -10,7 +11,8 @@ namespace lensforge::services::rtsp {
 class RtspServer final {
 public:
   explicit RtspServer(
-      const std::shared_ptr<lensforge::camera::CameraController> &controller);
+      const std::shared_ptr<lensforge::camera::CameraController> &controller,
+      std::uint16_t port = 8554);
 
   ~RtspServer();
 
@@ -22,6 +24,7 @@ public:
   RtspServer(const RtspServer &&) = delete;
   RtspServer &operator=(const RtspServer &&) = delete;
 
+  [[nodiscard]] std::uint16_t bound_port() const noexcept;
   [[nodiscard]] core::Result<void> start();
   void stop();
   [[nodiscard]] bool is_running() const noexcept;

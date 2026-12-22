@@ -4,6 +4,7 @@
 #include "lensforge/core/video_types.hpp"
 #include "lensforge/media/media_distributor.hpp"
 
+#include <cstdint>
 #include <exception>
 #include <expected>
 #include <gst/app/gstappsrc.h>
@@ -15,6 +16,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace lensforge::services::rtsp {
@@ -316,10 +318,15 @@ void clear_sessions(GstRTSPServer *server) {
 } // namespace
 
 struct RtspServer::Impl {
-  explicit Impl(const std::shared_ptr<camera::CameraController> &owner)
-      : controller{owner} {}
+  explicit Impl(const std::shared_ptr<camera::CameraController> &owner,
+                std::uint16_t requested_port)
+      : controller{owner}, port{requested_port} {}
 
   std::weak_ptr<camera::CameraController> controller;
+
+  const std::uint16_t port;
+  std::uint16_t bound_port{};
+
   std::shared_ptr<FactoryContext> context;
 
   ServerPtr server{nullptr, &g_object_unref};
@@ -328,12 +335,17 @@ struct RtspServer::Impl {
 };
 
 RtspServer::RtspServer(
-    const std::shared_ptr<camera::CameraController> &controller)
-    : impl_{std::make_unique<Impl>(controller)} {}
+    const std::shared_ptr<camera::CameraController> &controller,
+    std::uint16_t port)
+    : impl_{std::make_unique<Impl>(controller, port)} {}
 
 RtspServer::~RtspServer() { stop(); }
 
 bool RtspServer::is_running() const noexcept { return impl_->source_id != 0; }
+
+std::uint16_t RtspServer::bound_port() const noexcept {
+  return impl_->bound_port;
+}
 
 core::Result<void> RtspServer::start() {
   if (is_running()) {
@@ -369,7 +381,9 @@ core::Result<void> RtspServer::start() {
   }
 
   gst_rtsp_server_set_address(server.get(), "127.0.0.1");
-  gst_rtsp_server_set_service(server.get(), "8554");
+
+  const auto service = std::to_string(impl_->port);
+  gst_rtsp_server_set_service(server.get(), service.c_str());
 
   FactoryPtr factory{gst_rtsp_media_factory_new(), &g_object_unref};
 
@@ -411,10 +425,21 @@ core::Result<void> RtspServer::start() {
   const auto source_id = gst_rtsp_server_attach(server.get(), nullptr);
 
   if (source_id == 0) {
-    return std::unexpected(
-        core::Error{core::ErrorCode::InternalError,
-                    "Failed to bind RTSP server to port 8554"});
+    return std::unexpected(core::Error{core::ErrorCode::InternalError,
+                                       "Failed to bind RTSP server to port " +
+                                           std::to_string(impl_->port)});
   }
+
+  const auto actual_port = gst_rtsp_server_get_bound_port(server.get());
+
+  if (actual_port <= 0 || actual_port > 65535) {
+    g_source_remove(source_id);
+
+    return std::unexpected(core::Error{core::ErrorCode::InternalError,
+                                       "Failed to determine bound RTSP port"});
+  }
+
+  impl_->bound_port = static_cast<std::uint16_t>(actual_port);
 
   impl_->context = std::move(context);
   impl_->server = std::move(server);
@@ -445,6 +470,8 @@ void RtspServer::stop() {
 
   impl_->server.reset();
   impl_->context.reset();
+
+  impl_->bound_port = 0;
 }
 
 } // namespace lensforge::services::rtsp

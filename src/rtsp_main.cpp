@@ -3,12 +3,17 @@
 #include "lensforge/core/video_types.hpp"
 #include "lensforge/services/rtsp/rtsp_server.hpp"
 
+#include <charconv>
 #include <csignal>
+#include <cstdint>
+#include <cstdio>
 #include <glib-unix.h>
 #include <glib.h>
 
 #include <memory>
+#include <string_view>
 #include <sys/stat.h>
+#include <system_error>
 
 namespace {
 
@@ -88,7 +93,7 @@ gboolean monitor_camera(gpointer user_data) noexcept {
   return G_SOURCE_CONTINUE;
 }
 
-int run_application() {
+int run_application(std::uint16_t port) {
   MainLoopPtr loop{g_main_loop_new(nullptr, FALSE), &g_main_loop_unref};
 
   if (!loop) {
@@ -126,7 +131,7 @@ int run_application() {
 
   g_print("Camera producer running\n");
 
-  lensforge::services::rtsp::RtspServer server{controller};
+  lensforge::services::rtsp::RtspServer server{controller, port};
 
   const auto rtsp_started = server.start();
 
@@ -155,9 +160,12 @@ int run_application() {
   }
 
   g_print("RTSP service running\n");
-  g_print("Stream: rtsp://127.0.0.1:8554/live\n");
+  g_print("Stream: rtsp://127.0.0.1:%u/live\n",
+          static_cast<unsigned int>(server.bound_port()));
   g_print("LensForge is running\n");
   g_print("Press Ctrl+C to stop\n");
+
+  std::fflush(stdout);
 
   g_main_loop_run(loop.get());
 
@@ -184,9 +192,29 @@ int run_application() {
 
 } // namespace
 
-int main() {
+int main(int argc, char *argv[]) {
+  unsigned int port = 8554;
+
+  if (argc != 1) {
+    if (argc != 3 || std::string_view{argv[1]} != "--port") {
+      g_printerr("Usage: lensforge [--port PORT]\n");
+      return 1;
+    }
+
+    const std::string_view value{argv[2]};
+
+    const auto [end, error] =
+        std::from_chars(value.data(), value.data() + value.size(), port);
+
+    if (error != std::errc{} || end != value.data() + value.size() ||
+        port > 65535U) {
+      g_printerr("Invalid RTSP port\n");
+      return 1;
+    }
+  }
+
   try {
-    return run_application();
+    return run_application(static_cast<std::uint16_t>(port));
   } catch (const std::exception &exception) {
     g_printerr("LensForge fatal error: %s\n", exception.what());
     return 1;

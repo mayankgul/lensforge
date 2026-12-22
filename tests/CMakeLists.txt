@@ -82,7 +82,6 @@ if(LENSFORGE_ENABLE_GSTREAMER)
   set_tests_properties(gstreamer_smoke PROPERTIES TIMEOUT 20 LABELS integration)
 
   # GStreamer backend integration tests
-
   add_executable(lensforge_gstreamer_tests
                  integration/gstreamer_media_pipeline_test.cpp)
 
@@ -104,4 +103,36 @@ if(LENSFORGE_ENABLE_GSTREAMER)
     30
     LABELS
     integration)
+endif()
+
+# ==================================================
+# RTSP end-to-end integration tests
+# ==================================================
+
+if(LENSFORGE_ENABLE_RTSP)
+  find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+
+  add_executable(lensforge_rtsp_test_client integration/rtsp_test_client.cpp)
+
+  target_compile_features(lensforge_rtsp_test_client PRIVATE cxx_std_23)
+
+  target_link_libraries(lensforge_rtsp_test_client PRIVATE PkgConfig::GSTREAMER
+                                                           lensforge::warnings)
+
+  set_target_properties(lensforge_rtsp_test_client PROPERTIES CXX_EXTENSIONS
+                                                              OFF)
+
+  foreach(scenario IN ITEMS playback_reconnect multiple_clients
+                            shutdown_restart)
+    add_test(
+      NAME rtsp_${scenario}
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/integration/rtsp_e2e.py"
+        "$<TARGET_FILE:lensforge>" "$<TARGET_FILE:lensforge_rtsp_test_client>"
+        "${scenario}")
+
+    set_tests_properties(rtsp_${scenario} PROPERTIES TIMEOUT 180 LABELS
+                                                     "integration;rtsp")
+  endforeach()
 endif()

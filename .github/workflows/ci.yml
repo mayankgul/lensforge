@@ -45,7 +45,9 @@ jobs:
       #     pkg-config \
       #     libgstreamer1.0-dev \
       #     libgstreamer-plugins-base1.0-dev \
+      #     libgstrtspserver-1.0-dev \
       #     gstreamer1.0-tools \
+      #     gstreamer1.0-libav \
       #     gstreamer1.0-plugins-base \
       #     gstreamer1.0-plugins-good \
       #     gstreamer1.0-plugins-bad \
@@ -55,7 +57,7 @@ jobs:
       - name: Install macOS Dependencies
         if: runner.os == 'macOS'
         run: |
-          brew install llvm cmake ninja pkgconf gstreamer
+          brew install llvm cmake ninja pkgconf gstreamer python3
 
           echo "CXX=$(brew --prefix llvm)/bin/clang++" \
             >> "$GITHUB_ENV"
@@ -66,9 +68,12 @@ jobs:
           cmake --version
           ninja --version
       - name: Configure
-        run: cmake --preset debug -DLENSFORGE_ENABLE_GSTREAMER=ON
+        run: |
+          cmake --preset debug \
+            -DLENSFORGE_ENABLE_GSTREAMER=ON \
+            -DLENSFORGE_ENABLE_RTSP=ON
       - name: Build
         run: cmake --build --preset debug --parallel 2
 
       - name: Test
-        run: ctest --preset debug --no-tests=error
+        run: ctest --preset debug --no-tests=error --output-on-failure
