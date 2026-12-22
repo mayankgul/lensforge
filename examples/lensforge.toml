@@ -1,0 +1,26 @@
+# LensForge example application configuration
+# Missing optional settings use compiled defaults
+# Unknown settings and invalid values are rejected
+
+schema_version = 1
+
+[encoder]
+
+# current RTSP service supports H264 only
+codec = "h264"
+
+# video dimensions in pixels
+width = 1280
+height = 720
+
+# frame rate as a rational number
+fps_numerator = 30
+fps_denominator = 1
+
+# target bitrate in bits per second
+target_bitrate = 2_000_000
+
+[rtsp]
+
+# TCP listening port (use 0 to request automatic port allocation)
+port = 8554

@@ -1,4 +1,15 @@
-add_library(lensforge_config STATIC src/application_config.cpp)
+include(FetchContent)
+
+FetchContent_Declare(
+  tomlplusplus
+  GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
+  GIT_TAG v3.4.0
+  GIT_SHALLOW TRUE)
+
+FetchContent_MakeAvailable(tomlplusplus)
+
+add_library(lensforge_config STATIC src/application_config.cpp
+                                    src/config_toml.cpp)
 
 add_library(lensforge::config ALIAS lensforge_config)
 
@@ -10,6 +21,6 @@ target_include_directories(lensforge_config
 target_link_libraries(
   lensforge_config
   PUBLIC lensforge::core
-  PRIVATE lensforge::warnings)
+  PRIVATE tomlplusplus::tomlplusplus lensforge::warnings)
 
 set_target_properties(lensforge_config PROPERTIES CXX_EXTENSIONS OFF)

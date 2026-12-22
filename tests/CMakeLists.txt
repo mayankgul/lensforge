@@ -47,6 +47,7 @@ add_executable(
   media/media_distributor_test.cpp
   camera/camera_controller_test.cpp
   config/application_config_test.cpp
+  config/config_toml_test.cpp
   backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
