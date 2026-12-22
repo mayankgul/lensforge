@@ -46,13 +46,15 @@ add_executable(
   media/encoded_video_test.cpp
   media/media_distributor_test.cpp
   camera/camera_controller_test.cpp
+  config/application_config_test.cpp
   backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
 
 target_link_libraries(
-  lensforge_unit_tests PRIVATE Catch2::Catch2WithMain lensforge::mock_backend
-                               lensforge::camera lensforge::warnings)
+  lensforge_unit_tests
+  PRIVATE Catch2::Catch2WithMain lensforge::mock_backend lensforge::camera
+          lensforge::config lensforge::warnings)
 
 set_target_properties(lensforge_unit_tests PROPERTIES CXX_EXTENSIONS OFF)
 

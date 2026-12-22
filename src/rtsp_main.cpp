@@ -1,6 +1,6 @@
 #include "lensforge/backends/gstreamer/gstreamer_media_pipeline.hpp"
 #include "lensforge/camera/camera_controller.hpp"
-#include "lensforge/core/video_types.hpp"
+#include "lensforge/config/application_config.hpp"
 #include "lensforge/services/rtsp/rtsp_server.hpp"
 
 #include <charconv>
@@ -18,12 +18,6 @@
 namespace {
 
 using MainLoopPtr = std::unique_ptr<GMainLoop, decltype(&g_main_loop_unref)>;
-
-constexpr lensforge::core::EncoderConfig kEncoderConfig{
-    .codec = lensforge::core::VideoCodec::H264,
-    .resolution = {1280, 720},
-    .frame_rate = {30, 1},
-    .target_bitrate = {2'000'000}};
 
 class SourceGuard final {
 public:
@@ -93,7 +87,15 @@ gboolean monitor_camera(gpointer user_data) noexcept {
   return G_SOURCE_CONTINUE;
 }
 
-int run_application(std::uint16_t port) {
+int run_application(const lensforge::config::ApplicationConfig &settings) {
+  const auto valid = lensforge::config::validate_application_config(settings);
+
+  if (!valid) {
+    g_printerr("Invalid application configuration: %s\n",
+               valid.error().message.c_str());
+    return 1;
+  }
+
   MainLoopPtr loop{g_main_loop_new(nullptr, FALSE), &g_main_loop_unref};
 
   if (!loop) {
@@ -120,7 +122,7 @@ int run_application(std::uint16_t port) {
   g_print("Starting LensForge\n");
   g_print("Starting synthetic camera\n");
 
-  const auto camera_started = controller->start(kEncoderConfig);
+  const auto camera_started = controller->start(settings.encoder);
 
   if (!camera_started) {
     g_printerr("Camera startup failed: %s\n",
@@ -131,7 +133,7 @@ int run_application(std::uint16_t port) {
 
   g_print("Camera producer running\n");
 
-  lensforge::services::rtsp::RtspServer server{controller, port};
+  lensforge::services::rtsp::RtspServer server{controller, settings.rtsp.port};
 
   const auto rtsp_started = server.start();
 
@@ -193,7 +195,9 @@ int run_application(std::uint16_t port) {
 } // namespace
 
 int main(int argc, char *argv[]) {
-  unsigned int port = 8554;
+  lensforge::config::ApplicationConfig settings{};
+
+  unsigned int port = settings.rtsp.port;
 
   if (argc != 1) {
     if (argc != 3 || std::string_view{argv[1]} != "--port") {
@@ -213,8 +217,10 @@ int main(int argc, char *argv[]) {
     }
   }
 
+  settings.rtsp.port = static_cast<std::uint16_t>(port);
+
   try {
-    return run_application(static_cast<std::uint16_t>(port));
+    return run_application(settings);
   } catch (const std::exception &exception) {
     g_printerr("LensForge fatal error: %s\n", exception.what());
     return 1;
