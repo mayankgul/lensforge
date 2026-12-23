@@ -8,10 +8,17 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(tomlplusplus)
 
+find_package(Threads REQUIRED)
+
 add_library(
   lensforge_config STATIC
-  src/application_config.cpp src/config_toml.cpp src/config_file.cpp
-  src/atomic_file.cpp src/identity_store.cpp src/state_directory.cpp)
+  src/application_config.cpp
+  src/config_toml.cpp
+  src/config_file.cpp
+  src/atomic_file.cpp
+  src/identity_store.cpp
+  src/state_directory.cpp
+  src/configuration_manager.cpp)
 
 add_library(lensforge::config ALIAS lensforge_config)
 
@@ -22,7 +29,7 @@ target_include_directories(lensforge_config
 
 target_link_libraries(
   lensforge_config
-  PUBLIC lensforge::core
+  PUBLIC lensforge::core Threads::Threads
   PRIVATE tomlplusplus::tomlplusplus lensforge::warnings)
 
 set_target_properties(lensforge_config PROPERTIES CXX_EXTENSIONS OFF)

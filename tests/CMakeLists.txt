@@ -51,6 +51,7 @@ add_executable(
   config/config_toml_test.cpp
   config/config_file_test.cpp
   config/identity_store_test.cpp
+  config/configuration_manager_test.cpp
   backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
