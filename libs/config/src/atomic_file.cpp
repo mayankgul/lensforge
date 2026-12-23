@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <expected>
 #include <filesystem>
@@ -93,9 +94,35 @@ public:
   void arm() noexcept { armed_ = true; }
   void disarm() noexcept { armed_ = false; }
 
+  [[nodiscard]] std::error_code remove_checked() noexcept {
+    if (!armed_) {
+      return {};
+    }
+
+    if (::unlink(name_.c_str()) != 0) {
+      const auto error = last_error();
+
+      if (error.value() != ENOENT) {
+        return error;
+      }
+    }
+
+    armed_ = false;
+    return {};
+  }
+
 private:
   std::string name_;
   bool armed_{false};
+};
+
+enum class PublicationMode : std::uint8_t { Replace, CreateIfAbsent };
+
+struct PublicationReport {
+  bool published{false};
+
+  std::error_code directory_sync_error{};
+  std::error_code temporary_cleanup_error{};
 };
 
 std::error_code synchronize(int descriptor) noexcept {
@@ -139,9 +166,9 @@ std::error_code write_all(int descriptor, std::string_view contents) noexcept {
 
 } // namespace
 
-core::Result<AtomicWriteReport>
-atomic_replace_file(const std::filesystem::path &destination,
-                    std::string_view contents) {
+static core::Result<PublicationReport>
+publish_file(const std::filesystem::path &destination,
+             std::string_view contents, PublicationMode mode) {
   const auto name = destination.filename();
 
   if (name.empty() || name == "." || name == ".." ||
@@ -200,18 +227,68 @@ atomic_replace_file(const std::filesystem::path &destination,
     return io_failure(destination, "Unable to close temporary file", error);
   }
 
-  // publish complete replacement
-  if (::rename(temporary.c_str(), destination.c_str()) != 0) {
-    return io_failure(destination, "Unable to replace destination",
-                      last_error());
+  if (mode == PublicationMode::Replace) {
+    if (::rename(temporary.c_str(), destination.c_str()) != 0) {
+      return io_failure(destination, "Unable to replace destination",
+                        last_error());
+    }
+
+    temporary.disarm();
+
+    return PublicationReport{.published = true,
+                             .directory_sync_error =
+                                 synchronize(directory.get())};
   }
 
-  temporary.disarm();
+  // publish only if destination does not exist
+  if (::link(temporary.c_str(), destination.c_str()) != 0) {
+    const auto error = last_error();
 
-  // replacement is now visible
-  // a synchronization failure must not be reported as an uncommitted write
+    if (error.value() == EEXIST) {
+      return PublicationReport{.published = false,
+                               .temporary_cleanup_error =
+                                   temporary.remove_checked()};
+    }
+
+    return io_failure(destination, "Unable to create destination", error);
+  }
+
+  // 'destination' now refers to the complete file
+  // remove temporary name before synchronizing
+  const auto cleanup_error = temporary.remove_checked();
+
+  return PublicationReport{.published = true,
+                           .directory_sync_error = synchronize(directory.get()),
+                           .temporary_cleanup_error = cleanup_error};
+}
+
+core::Result<AtomicWriteReport>
+atomic_replace_file(const std::filesystem::path &destination,
+                    std::string_view contents) {
+  auto result = publish_file(destination, contents, PublicationMode::Replace);
+  if (!result) {
+    return std::unexpected(std::move(result.error()));
+  }
+
   return AtomicWriteReport{.directory_sync_error =
-                               synchronize(directory.get())};
+                               result->directory_sync_error};
+}
+
+core::Result<AtomicCreateReport>
+atomic_create_file(const std::filesystem::path &destination,
+                   std::string_view contents) {
+  auto result =
+      publish_file(destination, contents, PublicationMode::CreateIfAbsent);
+
+  if (!result) {
+    return std::unexpected(std::move(result.error()));
+  }
+
+  return AtomicCreateReport{
+      .outcome = result->published ? AtomicCreateOutcome::Created
+                                   : AtomicCreateOutcome::AlreadyExists,
+      .directory_sync_error = result->directory_sync_error,
+      .temporary_cleanup_error = result->temporary_cleanup_error};
 }
 
 } // namespace lensforge::config

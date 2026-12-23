@@ -3,6 +3,9 @@
 #include "lensforge/config/application_config.hpp"
 #include "lensforge/config/config_file.hpp"
 #include "lensforge/config/config_toml.hpp"
+#include "lensforge/config/identity_store.hpp"
+#include "lensforge/config/state_directory.hpp"
+#include "lensforge/core/device_identity.hpp"
 #include "lensforge/core/result.hpp"
 #include "lensforge/services/rtsp/rtsp_server.hpp"
 
@@ -22,6 +25,8 @@
 #include <utility>
 
 namespace {
+
+constexpr std::string_view kFirmwareVersion = "0.1.0";
 
 using MainLoopPtr = std::unique_ptr<GMainLoop, decltype(&g_main_loop_unref)>;
 
@@ -215,7 +220,8 @@ build_effective_config(const StartupOptions &options) {
   return settings;
 }
 
-int run_application(const lensforge::config::ApplicationConfig &settings) {
+int run_application(const lensforge::config::ApplicationConfig &settings,
+                    const lensforge::core::DeviceIdentity &identity) {
   const auto valid = lensforge::config::validate_application_config(settings);
 
   if (!valid) {
@@ -248,6 +254,11 @@ int run_application(const lensforge::config::ApplicationConfig &settings) {
   }
 
   g_print("Starting LensForge\n");
+
+  g_print("Device UUID: %s\n", identity.device_id.c_str());
+  g_print("Device model: %s\n", identity.model.c_str());
+  g_print("Firmware version: %s\n", identity.firmware_version.c_str());
+
   g_print("Starting synthetic camera\n");
 
   const auto camera_started = controller->start(settings.encoder);
@@ -364,7 +375,52 @@ int main(int argc, char *argv[]) {
       return 0;
     }
 
-    return run_application(*settings);
+    const auto state_directory = lensforge::config::resolve_state_directory();
+    if (!state_directory) {
+      g_printerr("State directory error: %s\n",
+                 state_directory.error().message.c_str());
+
+      return 1;
+    }
+
+    // create conventional parent directories if needed
+    // identity store creates private final directory
+    std::error_code directory_error;
+
+    std::filesystem::create_directories(state_directory->parent_path(),
+                                        directory_error);
+
+    if (directory_error) {
+      g_printerr("State directory error: %s\n",
+                 directory_error.message().c_str());
+
+      return 1;
+    }
+
+    const auto identity = lensforge::config::load_or_create_identity(
+        *state_directory, kFirmwareVersion);
+    if (!identity) {
+      g_printerr("Identity error: %s\n", identity.error().message.c_str());
+      return 1;
+    }
+
+    if (identity->created) {
+      g_print("Created permanent device identity\n");
+    } else {
+      g_print("Loaded permanent device identity\n");
+    }
+
+    if (identity->directory_sync_error) {
+      g_printerr("Identity durability warning: %s\n",
+                 identity->directory_sync_error.message().c_str());
+    }
+
+    if (identity->temporary_cleanup_error) {
+      g_printerr("Identity temporary file cleanup warning: %s\n",
+                 identity->temporary_cleanup_error.message().c_str());
+    }
+
+    return run_application(*settings, identity->identity);
   } catch (const std::exception &exception) {
     g_printerr("LensForge fatal error: %s\n", exception.what());
     return 1;

@@ -1,3 +1,4 @@
+import os
 import re
 import signal
 import subprocess
@@ -13,13 +14,16 @@ def require(condition, message):
 
 
 class ManagedProcess:
-    def __init__(self, name, command, directory):
+    def __init__(self, name, command, directory, environment=None):
         self.name = name
         self.path = directory / f"{name}.log"
 
         with self.path.open("wb") as log:
             self.process = subprocess.Popen(
-                command, stdout=log, stderr=subprocess.STDOUT
+                command,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env=environment,
             )
 
     def output(self):
@@ -72,10 +76,14 @@ class Harness:
         self.server = server
         self.client = client
         self.directory = directory
+        self.state_directory = self.directory / "state"
         self.processes = []
 
     def launch(self, name, command):
-        process = ManagedProcess(name, command, self.directory)
+        environment = os.environ.copy()
+        environment["LENSFORGE_STATE_DIR"] = str(self.state_directory.resolve())
+
+        process = ManagedProcess(name, command, self.directory, environment=environment)
 
         self.processes.append(process)
         return process
@@ -316,6 +324,180 @@ class Harness:
         self.verify_client(client, 60)
         self.stop_server(restarted, signal.SIGINT)
 
+    # ==============================================
+    # Scenario 6: Persistent device identity
+    # ==============================================
+
+    def identity_persistence(self):
+        identity_path = self.state_directory / "identity.uuid"
+
+        require(
+            not self.state_directory.exists(),
+            "State directory unexpectedly exists before startup",
+        )
+
+        # Inspection commands must not create persistent state.
+        inspection_commands = {
+            "identity_help": ["--help"],
+            "identity_check": ["--check-config"],
+            "identity_dump": ["--dump-config"],
+        }
+
+        for name, arguments in inspection_commands.items():
+            inspection = self.launch(
+                name,
+                [self.server, *arguments],
+            )
+
+            inspection.finish(0, 10)
+
+            require(
+                not self.state_directory.exists(),
+                f"{name}: inspection created persistent state",
+            )
+
+        # Extract and validate a canonical UUID v4 from server logs.
+        def extract_uuid(process):
+            match = re.search(
+                r"^Device UUID: "
+                r"([0-9a-f]{8}-[0-9a-f]{4}-"
+                r"4[0-9a-f]{3}-[89ab][0-9a-f]{3}-"
+                r"[0-9a-f]{12})\s*$",
+                process.output(),
+                re.MULTILINE,
+            )
+
+            require(
+                match is not None,
+                "Missing valid device UUID",
+            )
+
+            return match.group(1)
+
+        # First startup: a new permanent identity must be created.
+        first, first_port = self.start_server(
+            name="identity_first",
+            port=0,
+        )
+
+        first_uuid = extract_uuid(first)
+
+        require(
+            "Created permanent device identity" in first.output(),
+            "First startup did not create an identity",
+        )
+
+        require(
+            identity_path.is_file(),
+            "Persistent identity file was not created",
+        )
+
+        require(
+            identity_path.read_text(encoding="utf-8") == first_uuid + "\n",
+            "Persisted identity does not match application",
+        )
+
+        # Prepare a different camera configuration.
+        path = self.directory / "identity-camera.toml"
+
+        path.write_text(
+            "schema_version = 1\n"
+            "[encoder]\n"
+            "width = 640\n"
+            "height = 480\n"
+            "target_bitrate = 1000000\n",
+            encoding="utf-8",
+        )
+
+        # Start a second instance while the first still owns its port.
+        # Automatic allocation must select another listening port.
+        second, second_port = self.start_server(
+            name="identity_second",
+            port=0,
+            extra_args=("--config", str(path)),
+        )
+
+        second_uuid = extract_uuid(second)
+
+        require(
+            "Loaded permanent device identity" in second.output(),
+            "Second startup did not load the existing identity",
+        )
+
+        require(
+            first_port != second_port,
+            "Expected independently allocated RTSP ports",
+        )
+
+        require(
+            first_uuid == second_uuid,
+            "Device identity changed with camera configuration",
+        )
+
+        require(
+            identity_path.read_text(encoding="utf-8") == first_uuid + "\n",
+            "Existing identity file was unexpectedly modified",
+        )
+
+        self.stop_server(second)
+        self.stop_server(first)
+
+        # Start a fresh process after both instances have stopped.
+        restarted, _ = self.start_server(
+            name="identity_restarted",
+            port=0,
+        )
+
+        require(
+            extract_uuid(restarted) == first_uuid,
+            "Device identity changed across process restart",
+        )
+
+        self.stop_server(restarted)
+
+        print(
+            f"Persistent device UUID: {first_uuid}",
+            flush=True,
+        )
+
+        print(
+            f"RTSP ports: {first_port}, {second_port}",
+            flush=True,
+        )
+
+        # Simulate a corrupted identity document.
+        identity_path.write_text(
+            "corrupted-identity\n",
+            encoding="utf-8",
+        )
+
+        corrupted = self.launch(
+            "identity_corrupted",
+            [self.server, "--port", "0"],
+        )
+
+        corrupted.finish(1, 10)
+
+        require(
+            "Identity error:" in corrupted.output(),
+            "Missing identity corruption diagnostic",
+        )
+
+        require(
+            "Camera producer running" not in corrupted.output(),
+            "Camera started with a corrupted identity",
+        )
+
+        require(
+            identity_path.read_text(encoding="utf-8") == "corrupted-identity\n",
+            "Corrupted identity was silently replaced",
+        )
+
+        print(
+            "Device identity persistence verified",
+            flush=True,
+        )
+
     def cleanup(self):
         for process in reversed(self.processes):
             process.cleanup()
@@ -342,6 +524,7 @@ def main():
             "shutdown_restart",
             "config_cli",
             "config_playback",
+            "identity_persistence",
         },
         "Unknown scenario",
     )

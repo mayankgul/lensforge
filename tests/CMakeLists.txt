@@ -42,6 +42,7 @@ add_executable(
   expected_test.cpp
   core/video_types_test.cpp
   core/camera_capabilities_test.cpp
+  core/uuid_test.cpp
   media/media_pipeline_test.cpp
   media/encoded_video_test.cpp
   media/media_distributor_test.cpp
@@ -49,6 +50,7 @@ add_executable(
   config/application_config_test.cpp
   config/config_toml_test.cpp
   config/config_file_test.cpp
+  config/identity_store_test.cpp
   backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
@@ -126,8 +128,9 @@ if(LENSFORGE_ENABLE_RTSP)
   set_target_properties(lensforge_rtsp_test_client PROPERTIES CXX_EXTENSIONS
                                                               OFF)
 
-  foreach(scenario IN ITEMS playback_reconnect multiple_clients
-                            shutdown_restart config_cli config_playback)
+  foreach(scenario IN
+          ITEMS playback_reconnect multiple_clients shutdown_restart config_cli
+                config_playback identity_persistence)
     add_test(
       NAME rtsp_${scenario}
       COMMAND
