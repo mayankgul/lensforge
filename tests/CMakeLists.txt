@@ -48,6 +48,7 @@ add_executable(
   camera/camera_controller_test.cpp
   config/application_config_test.cpp
   config/config_toml_test.cpp
+  config/config_file_test.cpp
   backends/mock_media_pipeline_test.cpp)
 
 target_compile_features(lensforge_unit_tests PRIVATE cxx_std_23)
@@ -126,7 +127,7 @@ if(LENSFORGE_ENABLE_RTSP)
                                                               OFF)
 
   foreach(scenario IN ITEMS playback_reconnect multiple_clients
-                            shutdown_restart)
+                            shutdown_restart config_cli config_playback)
     add_test(
       NAME rtsp_${scenario}
       COMMAND

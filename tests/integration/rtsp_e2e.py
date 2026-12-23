@@ -80,8 +80,102 @@ class Harness:
         self.processes.append(process)
         return process
 
-    def start_server(self, name="server", port=0):
-        process = self.launch(name, [self.server, "--port", str(port)])
+    def config_cli(self):
+        path = self.directory / "camera settings.toml"
+
+        path.write_text(
+            "schema_version = 1\n"
+            "[encoder]\n"
+            "width = 640\n"
+            "height = 480\n"
+            "target_bitrate = 1000000\n"
+            "[rtsp]\n"
+            "port = 9554\n",
+            encoding="utf-8",
+        )
+
+        def invoke(name, arguments, expected=0):
+            process = self.launch(name, [self.server, *arguments])
+            process.finish(expected, 10)
+
+            output = process.output()
+            require(
+                "Starting LensForge" not in output,
+                f"{name}: unexpectedly started the camera",
+            )
+
+            return output
+
+        def check_port(output, port):
+            require(
+                re.search(rf"^port\s*=\s*{port}\s*$", output, re.MULTILINE) is not None,
+                f"Expected serialized port {port}",
+            )
+
+        help_output = invoke("help", ["--help"])
+        require("--config" in help_output, "Help does not describe --config")
+
+        defaults = invoke("dump_defaults", ["--dump-config"])
+        check_port(defaults, 8554)
+
+        loaded = invoke("dump_file", ["--config", str(path), "--dump-config"])
+        check_port(loaded, 9554)
+
+        require(
+            re.search(r"^width\s*=\s*640\s*$", loaded, re.MULTILINE) is not None,
+            "File resolution was not loaded",
+        )
+
+        first = invoke(
+            "override_first", ["--port", "0", "--config", str(path), "--dump-config"]
+        )
+
+        second = invoke(
+            "override_last", ["--config", str(path), "--port", "0", "--dump-config"]
+        )
+
+        check_port(first, 0)
+        check_port(second, 0)
+
+        require(first == second, "Argument order changed effective configuration")
+
+        checked = invoke("check_valid", ["--config", str(path), "--check-config"])
+        require(
+            "Configuration is valid" in checked,
+            "Configuration validation message missing",
+        )
+
+        # verify that dumped config is reusable
+        dumped_path = self.directory / "effective.toml"
+        dumped_path.write_text(first, encoding="utf-8")
+
+        invoke("check_dumped", ["--config", str(dumped_path), "--check-config"])
+
+        malformed = self.directory / "malformed.toml"
+        malformed.write_text("schema_version = [\n", encoding="utf-8")
+
+        missing = self.directory / "missing.toml"
+
+        invalid_cases = {
+            "missing_file": ["--config", str(missing), "--check-config"],
+            "malformed_file": ["--config", str(malformed), "--check-config"],
+            "invalid_port": ["--port", "65536", "--dump-config"],
+            "duplicate_port": ["--port", "0", "--port", "9554"],
+            "conflicting_modes": ["--check-config", "--dump-config"],
+            "missing_value": ["--config"],
+            "unknown_option": ["--unknown"],
+        }
+
+        for name, arguments in invalid_cases.items():
+            output = invoke(name, arguments, expected=1)
+
+            require("error:" in output.lower(), f"{name}: missing error diagnostic")
+
+        print("Configuration CLI verification successful", flush=True)
+
+    def start_server(self, name="server", port=0, extra_args=()):
+        process = self.launch(name, [self.server, *extra_args, "--port", str(port)])
+
         match = process.wait_for(
             lambda log: re.search(
                 r"^Stream: rtsp://127\.0\.0\.1:(\d+)/live\n", log, re.MULTILINE
@@ -99,8 +193,10 @@ class Harness:
 
         return process, actual_port
 
-    def start_client(self, name, port, frames):
-        return self.launch(name, [self.client, str(port), str(frames)])
+    def start_client(self, name, port, frames, width=1280, height=720):
+        return self.launch(
+            name, [self.client, str(port), str(frames), str(width), str(height)]
+        )
 
     def wait_for_frames(self, client, minimum):
         client.wait_for(lambda log: True if frame_count(log) >= minimum else None, 15)
@@ -114,6 +210,34 @@ class Harness:
         )
 
         print(f"{client.name}: decoded {target} frames", flush=True)
+
+    def config_playback(self):
+        path = self.directory / "camera.toml"
+
+        path.write_text(
+            "schema_version = 1\n"
+            "[encoder]\n"
+            'codec = "h264"\n'
+            "width = 640\n"
+            "height = 480\n"
+            "fps_numerator = 30\n"
+            "fps_denominator = 1\n"
+            "target_bitrate = 1000000\n"
+            "[rtsp]\n"
+            "port = 9554\n",
+            encoding="utf-8",
+        )
+
+        server, port = self.start_server(
+            name="configured_server", port=0, extra_args=("--config", str(path))
+        )
+
+        client = self.start_client("configured_client", port, 90, width=640, height=480)
+        self.verify_client(client, 90)
+
+        require("640x480" in client.output(), "Configured resolution was not verified")
+
+        self.stop_server(server)
 
     def stop_server(self, server, sig=signal.SIGTERM):
         require(server.running(), "Server exited before shutdown")
@@ -211,7 +335,14 @@ def main():
 
     server, client, scenario = sys.argv[1:]
     require(
-        scenario in {"playback_reconnect", "multiple_clients", "shutdown_restart"},
+        scenario
+        in {
+            "playback_reconnect",
+            "multiple_clients",
+            "shutdown_restart",
+            "config_cli",
+            "config_playback",
+        },
         "Unknown scenario",
     )
 

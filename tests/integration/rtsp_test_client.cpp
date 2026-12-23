@@ -11,6 +11,7 @@
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 
@@ -19,8 +20,8 @@ using BusPtr = std::unique_ptr<GstBus, decltype(&gst_object_unref)>;
 using SamplePtr = std::unique_ptr<GstSample, decltype(&gst_sample_unref)>;
 using MessagePtr = std::unique_ptr<GstMessage, decltype(&gst_message_unref)>;
 
-constexpr int kExpectedWidth = 1280;
-constexpr int kExpectedHeight = 720;
+constexpr unsigned int kExpectedWidth = 1280;
+constexpr unsigned int kExpectedHeight = 720;
 
 constexpr auto kStartupTimeout = std::chrono::seconds{12};
 constexpr auto kFrameTimeout = std::chrono::seconds{5};
@@ -33,7 +34,8 @@ bool parse_number(std::string_view text, unsigned int &value) {
   return error == std::errc{} && end == text.data() + text.size();
 }
 
-bool check_sample(GstSample *sample) {
+bool check_sample(GstSample *sample, unsigned int expected_width,
+                  unsigned int expected_height) {
   const auto *caps = gst_sample_get_caps(sample);
 
   if (!caps || gst_caps_get_size(caps) != 1) {
@@ -53,8 +55,13 @@ bool check_sample(GstSample *sample) {
     return false;
   }
 
-  if (width != kExpectedWidth || height != kExpectedHeight) {
-    std::cerr << "Unexpected resolution: " << width << "x" << "height" << '\n';
+  if (width <= 0 || height <= 0 ||
+      static_cast<unsigned int>(width) != expected_width ||
+      static_cast<unsigned int>(height) != expected_height) {
+    std::cerr << "Unexpected resolution: " << width << "x" << height
+              << ", expected " << expected_width << "x" << expected_height
+              << '\n';
+
     return false;
   }
 
@@ -94,7 +101,8 @@ bool check_bus(GstBus *bus) {
   return false;
 }
 
-int receive_video(unsigned int port, unsigned int target_frames) {
+int receive_video(unsigned int port, unsigned int target_frames,
+                  unsigned int expected_width, unsigned int expected_height) {
   GError *error = nullptr;
 
   if (!gst_init_check(nullptr, nullptr, &error)) {
@@ -184,7 +192,7 @@ int receive_video(unsigned int port, unsigned int target_frames) {
       continue;
     }
 
-    if (!check_sample(sample.get())) {
+    if (!check_sample(sample.get(), expected_width, expected_height)) {
       return 1;
     }
 
@@ -199,8 +207,8 @@ int receive_video(unsigned int port, unsigned int target_frames) {
     }
   }
 
-  std::cout << "Video verification successful: " << kExpectedWidth << "x"
-            << kExpectedHeight << ", " << decoded_frames << " frames\n";
+  std::cout << "Video verification successful: " << expected_width << "x"
+            << expected_height << ", " << decoded_frames << " frames\n";
 
   return 0;
 }
@@ -211,12 +219,25 @@ int main(int argc, char *argv[]) {
   unsigned int port{};
   unsigned int frames{};
 
-  if (argc != 3 || !parse_number(argv[1], port) ||
+  unsigned int width = kExpectedWidth;
+  unsigned int height = kExpectedHeight;
+
+  if ((argc != 3 && argc != 5) || !parse_number(argv[1], port) ||
       !parse_number(argv[2], frames) || port == 0 || port > 65535U ||
       frames == 0) {
-    std::cerr << "Usage: lensforge_rtsp_test_client PORT FRAMES\n";
+    std::cerr
+        << "Usage: lensforge_rtsp_test_client PORT FRAMES [WIDTH HEIGHT]\n";
     return 1;
   }
 
-  return receive_video(port, frames);
+  if (argc == 5) {
+    if (!parse_number(argv[3], width) || !parse_number(argv[4], height) ||
+        width == 0 || height == 0 || !std::in_range<int>(width) ||
+        !std::in_range<int>(height)) {
+      std::cerr << "Invalid expected resolution\n";
+      return 1;
+    }
+  }
+
+  return receive_video(port, frames, width, height);
 }

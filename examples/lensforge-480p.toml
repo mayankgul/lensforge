@@ -1,0 +1,14 @@
+# lower resolution virtual camera config
+
+schema_version = 1
+
+[encoder]
+codec = "h264"
+width = 640
+height = 480
+fps_numerator = 30
+fps_denominator = 1
+target_bitrate = 1_000_000
+
+[rtsp]
+port = 9554

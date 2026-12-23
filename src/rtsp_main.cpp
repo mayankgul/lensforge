@@ -1,19 +1,27 @@
 #include "lensforge/backends/gstreamer/gstreamer_media_pipeline.hpp"
 #include "lensforge/camera/camera_controller.hpp"
 #include "lensforge/config/application_config.hpp"
+#include "lensforge/config/config_file.hpp"
+#include "lensforge/config/config_toml.hpp"
+#include "lensforge/core/result.hpp"
 #include "lensforge/services/rtsp/rtsp_server.hpp"
 
 #include <charconv>
+#include <complex>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
+#include <expected>
+#include <filesystem>
 #include <glib-unix.h>
 #include <glib.h>
 
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <sys/stat.h>
 #include <system_error>
+#include <utility>
 
 namespace {
 
@@ -85,6 +93,128 @@ gboolean monitor_camera(gpointer user_data) noexcept {
   }
 
   return G_SOURCE_CONTINUE;
+}
+
+enum class StartupMode : std::uint8_t { Run, CheckConfig, DumpConfig, Help };
+
+struct StartupOptions {
+  std::optional<std::filesystem::path> config_path;
+  std::optional<std::uint16_t> port;
+
+  StartupMode mode{StartupMode::Run};
+};
+
+std::unexpected<lensforge::core::Error> invalid_argument(std::string message) {
+  return std::unexpected(lensforge::core::Error{
+      lensforge::core::ErrorCode::InvalidArgument, std::move(message)});
+}
+
+lensforge::core::Result<StartupOptions> parse_arguments(int argc,
+                                                        char *argv[]) {
+  StartupOptions options{};
+
+  if (argc == 2) {
+    const std::string_view argument{argv[1]};
+
+    if (argument == "--help" || argument == "-h") {
+      options.mode = StartupMode::Help;
+      return options;
+    }
+  }
+
+  for (int idx = 1; idx < argc; ++idx) {
+    const std::string_view argument{argv[idx]};
+
+    if (argument == "--config") {
+      if (options.config_path) {
+        return invalid_argument("Duplicate --config option");
+      }
+
+      if (idx + 1 >= argc) {
+        return invalid_argument("Missing configuration file path");
+      }
+
+      const std::string_view value{argv[++idx]};
+
+      if (value.empty() || value.starts_with("--")) {
+        return invalid_argument("Missing configuration file path");
+      }
+
+      options.config_path = std::filesystem::path{value};
+    } else if (argument == "--port") {
+      if (options.port) {
+        return invalid_argument("Duplicate --port option");
+      }
+
+      if (idx + 1 >= argc) {
+        return invalid_argument("Missing RTSP port");
+      }
+
+      const std::string_view value{argv[++idx]};
+
+      unsigned int port{};
+
+      const auto [end, error] =
+          std::from_chars(value.data(), value.data() + value.size(), port);
+
+      if (error != std::errc{} || end != value.data() + value.size() ||
+          port > 65535U) {
+        return invalid_argument("Invalid RTSP port");
+      }
+
+      options.port = static_cast<std::uint16_t>(port);
+    } else if (argument == "--check-config" || argument == "--dump-config") {
+      if (options.mode != StartupMode::Run) {
+        return invalid_argument("Duplicate or conflicting startup modes");
+      }
+
+      options.mode = argument == "--check-config" ? StartupMode::CheckConfig
+                                                  : StartupMode::DumpConfig;
+    } else {
+      return invalid_argument("Unknown argument: " + std::string{argument});
+    }
+  }
+
+  return options;
+}
+
+void print_usage() {
+  g_print("Usage: lensforge [OPTIONS]\n"
+          "\n"
+          "Options:\n"
+          "  --config PATH     Load a TOML configuration file\n"
+          "  --port PORT       Override RTSP port (0-65535)\n"
+          "  --check-config    Validate configuration and exit\n"
+          "  --dump-config     Print effective TOML and exit\n"
+          "  --help, -h        Display this help message\n");
+}
+
+lensforge::core::Result<lensforge::config::ApplicationConfig>
+build_effective_config(const StartupOptions &options) {
+  lensforge::config::ApplicationConfig settings{};
+
+  // config files override compiled defaults
+  if (options.config_path) {
+    auto loaded = lensforge::config::load_config_file(*options.config_path);
+
+    if (!loaded) {
+      return std::unexpected(std::move(loaded.error()));
+    }
+
+    settings = std::move(*loaded);
+  }
+
+  // explicit CLI arguments override file settings
+  if (options.port) {
+    settings.rtsp.port = *options.port;
+  }
+
+  auto valid = lensforge::config::validate_application_config(settings);
+  if (!valid) {
+    return std::unexpected(std::move(valid.error()));
+  }
+
+  return settings;
 }
 
 int run_application(const lensforge::config::ApplicationConfig &settings) {
@@ -195,32 +325,48 @@ int run_application(const lensforge::config::ApplicationConfig &settings) {
 } // namespace
 
 int main(int argc, char *argv[]) {
-  lensforge::config::ApplicationConfig settings{};
-
-  unsigned int port = settings.rtsp.port;
-
-  if (argc != 1) {
-    if (argc != 3 || std::string_view{argv[1]} != "--port") {
-      g_printerr("Usage: lensforge [--port PORT]\n");
-      return 1;
-    }
-
-    const std::string_view value{argv[2]};
-
-    const auto [end, error] =
-        std::from_chars(value.data(), value.data() + value.size(), port);
-
-    if (error != std::errc{} || end != value.data() + value.size() ||
-        port > 65535U) {
-      g_printerr("Invalid RTSP port\n");
-      return 1;
-    }
-  }
-
-  settings.rtsp.port = static_cast<std::uint16_t>(port);
-
   try {
-    return run_application(settings);
+    const auto options = parse_arguments(argc, argv);
+    if (!options) {
+      g_printerr("Argument error: %s\n"
+                 "Run lensforge --help for usage.\n",
+                 options.error().message.c_str());
+
+      return 1;
+    }
+
+    if (options->mode == StartupMode::Help) {
+      print_usage();
+      return 0;
+    }
+
+    const auto settings = build_effective_config(*options);
+    if (!settings) {
+      g_printerr("Configuration error: %s\n", settings.error().message.c_str());
+      return 1;
+    }
+
+    if (options->mode == StartupMode::CheckConfig) {
+      g_print("Configuration is valid "
+              "(application-level checks only)\n");
+
+      return 0;
+    }
+
+    if (options->mode == StartupMode::DumpConfig) {
+      const auto document = lensforge::config::serialize_config_toml(*settings);
+      if (!document) {
+        g_printerr("Serialization error: %s\n",
+                   document.error().message.c_str());
+
+        return 1;
+      }
+
+      g_print("%s", document->c_str());
+      return 0;
+    }
+
+    return run_application(*settings);
   } catch (const std::exception &exception) {
     g_printerr("LensForge fatal error: %s\n", exception.what());
     return 1;

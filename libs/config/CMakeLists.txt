@@ -9,7 +9,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(tomlplusplus)
 
 add_library(lensforge_config STATIC src/application_config.cpp
-                                    src/config_toml.cpp)
+                                    src/config_toml.cpp src/config_file.cpp)
 
 add_library(lensforge::config ALIAS lensforge_config)
 

@@ -32,4 +32,5 @@ tmp/
 
 # Python cache
 __pycache__/
+.pyre/
 *.pyc
