@@ -1,0 +1,21 @@
+#pragma once
+
+#include "lensforge/core/result.hpp"
+
+#include <filesystem>
+#include <string_view>
+#include <system_error>
+
+namespace lensforge::config {
+
+struct AtomicWriteReport {
+  // non-zero error means replacement succeede
+  // but directory synchronization failed
+  std::error_code directory_sync_error{};
+};
+
+core::Result<AtomicWriteReport>
+atomic_replace_file(const std::filesystem::path &destination,
+                    std::string_view contents);
+
+} // namespace lensforge::config

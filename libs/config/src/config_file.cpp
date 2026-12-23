@@ -1,5 +1,6 @@
 #include "lensforge/config/config_file.hpp"
 #include "lensforge/config/application_config.hpp"
+#include "lensforge/config/atomic_file.hpp"
 #include "lensforge/config/config_toml.hpp"
 #include "lensforge/core/result.hpp"
 
@@ -9,7 +10,6 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <iterator>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -74,6 +74,24 @@ load_config_file(const std::filesystem::path &path) {
   }
 
   return parsed;
+}
+
+core::Result<AtomicWriteReport>
+save_config_file(const std::filesystem::path &path,
+                 const ApplicationConfig &settings) {
+  auto serialized = serialize_config_toml(settings);
+
+  if (!serialized) {
+    return file_error(serialized.error().code, path,
+                      std::move(serialized.error().message));
+  }
+
+  if (serialized->size() > kMaxConfigDocumentBytes) {
+    return file_error(core::ErrorCode::InvalidArgument, path,
+                      "Serialized document exceeds size limit");
+  }
+
+  return atomic_replace_file(path, *serialized);
 }
 
 } // namespace lensforge::config

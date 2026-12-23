@@ -7,7 +7,6 @@
 #include "lensforge/services/rtsp/rtsp_server.hpp"
 
 #include <charconv>
-#include <complex>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -15,7 +14,6 @@
 #include <filesystem>
 #include <glib-unix.h>
 #include <glib.h>
-
 #include <memory>
 #include <optional>
 #include <string_view>
